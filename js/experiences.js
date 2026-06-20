@@ -687,35 +687,95 @@ class AuroraWaves {
     this.time = 0;
     this.touchY = 0.5;
     this.touchX = 0.5;
+    this.targetTouchX = 0.5;
+    this.targetTouchY = 0.5;
+    this.touching = false;
+    this.intensity = 0.5;
     this.layers = [
       { hue: 120, speed: 0.3, amp: 0.15, offset: 0 },
-      { hue: 180, speed: 0.4, amp: 0.12, offset: 1 },
+      { hue: 170, speed: 0.4, amp: 0.12, offset: 1 },
       { hue: 280, speed: 0.25, amp: 0.18, offset: 2 },
-      { hue: 60, speed: 0.35, amp: 0.1, offset: 3 },
+      { hue: 80, speed: 0.35, amp: 0.1, offset: 3 },
+      { hue: 200, speed: 0.2, amp: 0.08, offset: 4 },
     ];
     this.stars = [];
+    this.motes = [];
+    this.curtains = [];
+    this.flares = [];
     this._initStars();
+    this._initCurtains();
   }
 
   _initStars() {
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 150; i++) {
       this.stars.push({
-        x: Math.random(), y: Math.random(),
+        x: Math.random(), y: Math.random() * 0.55,
         size: 0.5 + Math.random() * 2,
         twinkle: Math.random() * Math.PI * 2,
+        speed: 0.5 + Math.random() * 2.5,
+      });
+    }
+  }
+
+  _initCurtains() {
+    for (let i = 0; i < 12; i++) {
+      this.curtains.push({
+        x: Math.random(),
+        width: 0.02 + Math.random() * 0.06,
+        speed: 0.1 + Math.random() * 0.3,
+        phase: Math.random() * Math.PI * 2,
+        hue: 100 + Math.random() * 180,
+        drift: (Math.random() - 0.5) * 0.02,
       });
     }
   }
 
   onTouch(x, y) {
-    this.touchX = x / this.canvas.width;
-    this.touchY = y / this.canvas.height;
+    this.targetTouchX = x / this.canvas.width;
+    this.targetTouchY = y / this.canvas.height;
+    this.touching = true;
     this.audio.playWhoosh(0.8);
+
+    // Spawn a flare burst at touch point
+    this.flares.push({
+      x: this.targetTouchX, y: this.targetTouchY,
+      life: 1.0, hue: 120 + Math.random() * 160,
+    });
+
+    // Spawn floating motes
+    for (let i = 0; i < 8; i++) {
+      this.motes.push({
+        x: x + (Math.random() - 0.5) * 100,
+        y: y + (Math.random() - 0.5) * 60,
+        vx: (Math.random() - 0.5) * 30,
+        vy: -20 - Math.random() * 60,
+        size: 1.5 + Math.random() * 3,
+        life: 1.0,
+        hue: 100 + Math.random() * 180,
+      });
+    }
   }
 
   onMove(x, y) {
-    this.touchX = x / this.canvas.width;
-    this.touchY = y / this.canvas.height;
+    this.targetTouchX = x / this.canvas.width;
+    this.targetTouchY = y / this.canvas.height;
+
+    // Spawn motes while dragging
+    if (Math.random() < 0.4) {
+      this.motes.push({
+        x: x + (Math.random() - 0.5) * 40,
+        y: y + (Math.random() - 0.5) * 40,
+        vx: (Math.random() - 0.5) * 20,
+        vy: -15 - Math.random() * 40,
+        size: 1 + Math.random() * 2.5,
+        life: 1.0,
+        hue: 100 + Math.random() * 180,
+      });
+    }
+  }
+
+  onRelease() {
+    this.touching = false;
   }
 
   render(dt) {
@@ -724,51 +784,132 @@ class AuroraWaves {
     const h = this.canvas.height;
     this.time += dt;
 
-    // Dark sky background
+    // Smooth follow touch position
+    this.touchX = lerp(this.touchX, this.targetTouchX, dt * 3);
+    this.touchY = lerp(this.touchY, this.targetTouchY, dt * 3);
+
+    // Intensity ramps up when touching, fades when not
+    const targetIntensity = this.touching ? 1.0 : 0.5;
+    this.intensity = lerp(this.intensity, targetIntensity, dt * 2);
+
+    // Dark sky background with subtle color at horizon
     const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
     skyGrad.addColorStop(0, '#000510');
-    skyGrad.addColorStop(0.5, '#050520');
-    skyGrad.addColorStop(1, '#0a0a30');
+    skyGrad.addColorStop(0.4, '#050520');
+    skyGrad.addColorStop(0.75, '#0a0a30');
+    skyGrad.addColorStop(1, '#0c1025');
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Stars
+    // Stars with varied twinkle speeds
     for (const star of this.stars) {
-      const twinkle = Math.sin(this.time * 2 + star.twinkle) * 0.5 + 0.5;
+      const twinkle = Math.sin(this.time * star.speed + star.twinkle) * 0.5 + 0.5;
       ctx.beginPath();
-      ctx.arc(star.x * w, star.y * h * 0.6, star.size * twinkle, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 255, 255, ${twinkle * 0.7})`;
+      ctx.arc(star.x * w, star.y * h, star.size * (0.4 + twinkle * 0.6), 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.2 + twinkle * 0.6})`;
       ctx.fill();
     }
 
-    // Aurora layers
+    // Vertical aurora curtains — shimmering light pillars
+    for (const c of this.curtains) {
+      const sway = Math.sin(this.time * c.speed + c.phase) * 0.05;
+      const cx = (c.x + sway + c.drift * this.time) % 1;
+      const px = cx * w;
+      const curtainW = c.width * w * (0.6 + this.intensity * 0.6);
+      const brightness = (Math.sin(this.time * c.speed * 1.7 + c.phase) * 0.5 + 0.5) * 0.12 * this.intensity;
+
+      const cGrad = ctx.createLinearGradient(0, 0, 0, h * 0.85);
+      const hueShift = Math.sin(this.time * 0.2 + c.phase) * 30 + this.touchX * 40;
+      cGrad.addColorStop(0, hsl(c.hue + hueShift, 60, 65, brightness * 0.3));
+      cGrad.addColorStop(0.2, hsl(c.hue + hueShift, 70, 55, brightness));
+      cGrad.addColorStop(0.6, hsl(c.hue + hueShift + 30, 50, 45, brightness * 0.6));
+      cGrad.addColorStop(1, 'transparent');
+
+      ctx.fillStyle = cGrad;
+      ctx.fillRect(px - curtainW / 2, 0, curtainW, h * 0.85);
+    }
+
+    // Aurora wave layers
     for (const layer of this.layers) {
-      const amplitude = layer.amp * h * (0.8 + this.touchY * 0.4);
-      const baseY = h * 0.3 + this.touchY * h * 0.2;
+      const amplitude = layer.amp * h * (0.6 + this.touchY * 0.5) * this.intensity;
+      const baseY = h * 0.25 + this.touchY * h * 0.25;
 
       ctx.beginPath();
       ctx.moveTo(0, h);
 
-      for (let x = 0; x <= w; x += 4) {
+      for (let x = 0; x <= w; x += 3) {
         const nx = x / w;
+        const touchWarp = Math.exp(-Math.pow((nx - this.touchX) * 4, 2)) * amplitude * 0.5 * this.intensity;
         const wave1 = Math.sin(nx * 4 + this.time * layer.speed + layer.offset) * amplitude;
         const wave2 = Math.sin(nx * 7 + this.time * layer.speed * 1.3 + layer.offset * 2) * amplitude * 0.4;
-        const wave3 = Math.sin(nx * 2 + this.time * layer.speed * 0.7) * amplitude * 0.6;
-        const y = baseY + wave1 + wave2 + wave3;
+        const wave3 = Math.sin(nx * 2.5 + this.time * layer.speed * 0.7) * amplitude * 0.6;
+        const wave4 = Math.sin(nx * 11 + this.time * layer.speed * 1.8) * amplitude * 0.15;
+        const y = baseY + wave1 + wave2 + wave3 + wave4 - touchWarp;
         ctx.lineTo(x, y);
       }
 
       ctx.lineTo(w, h);
       ctx.closePath();
 
-      const hueShift = Math.sin(this.time * 0.3 + layer.offset) * 20 + this.touchX * 30;
-      const grad = ctx.createLinearGradient(0, baseY - amplitude, 0, h);
-      grad.addColorStop(0, hsl(layer.hue + hueShift, 70, 60, 0.3));
-      grad.addColorStop(0.3, hsl(layer.hue + hueShift + 20, 60, 50, 0.15));
+      const hueShift = Math.sin(this.time * 0.3 + layer.offset) * 25 + this.touchX * 40;
+      const alpha = (0.15 + this.intensity * 0.2);
+      const grad = ctx.createLinearGradient(0, baseY - amplitude * 1.2, 0, h);
+      grad.addColorStop(0, hsl(layer.hue + hueShift, 70, 60, alpha));
+      grad.addColorStop(0.2, hsl(layer.hue + hueShift + 15, 65, 50, alpha * 0.7));
+      grad.addColorStop(0.5, hsl(layer.hue + hueShift + 30, 55, 40, alpha * 0.3));
       grad.addColorStop(1, 'transparent');
       ctx.fillStyle = grad;
       ctx.fill();
     }
+
+    // Flare bursts — radial glow where touched
+    for (let i = this.flares.length - 1; i >= 0; i--) {
+      const f = this.flares[i];
+      f.life -= dt * 0.5;
+      if (f.life <= 0) { this.flares.splice(i, 1); continue; }
+
+      const radius = (1 - f.life) * w * 0.25 + w * 0.05;
+      const grad = ctx.createRadialGradient(f.x * w, f.y * h, 0, f.x * w, f.y * h, radius);
+      const a = f.life * 0.2;
+      grad.addColorStop(0, hsl(f.hue, 60, 70, a));
+      grad.addColorStop(0.5, hsl(f.hue + 20, 50, 50, a * 0.4));
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.fillRect(f.x * w - radius, f.y * h - radius, radius * 2, radius * 2);
+    }
+
+    // Floating motes — small glowing particles drifting upward
+    for (let i = this.motes.length - 1; i >= 0; i--) {
+      const m = this.motes[i];
+      m.life -= dt * 0.35;
+      if (m.life <= 0) { this.motes.splice(i, 1); continue; }
+
+      m.x += m.vx * dt;
+      m.vy -= 10 * dt;
+      m.y += m.vy * dt;
+      m.vx *= 0.98;
+
+      const alpha = m.life * 0.7;
+      const glow = m.size * 3;
+      const grad = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, glow);
+      grad.addColorStop(0, hsl(m.hue, 60, 70, alpha));
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.fillRect(m.x - glow, m.y - glow, glow * 2, glow * 2);
+
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.size * m.life, 0, Math.PI * 2);
+      ctx.fillStyle = hsl(m.hue, 50, 85, alpha);
+      ctx.fill();
+    }
+
+    // Horizon glow — warm reflected light at the bottom
+    const horizGrad = ctx.createLinearGradient(0, h * 0.85, 0, h);
+    const horizHue = 120 + this.touchX * 80 + Math.sin(this.time * 0.2) * 20;
+    horizGrad.addColorStop(0, 'transparent');
+    horizGrad.addColorStop(1, hsl(horizHue, 40, 25, 0.15 * this.intensity));
+    ctx.fillStyle = horizGrad;
+    ctx.fillRect(0, h * 0.85, w, h * 0.15);
   }
 
   clear() {}
