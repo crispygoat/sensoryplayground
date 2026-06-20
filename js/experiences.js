@@ -702,8 +702,38 @@ class AuroraWaves {
     this.motes = [];
     this.curtains = [];
     this.flares = [];
+    this.fish = [];
+    this.waveTimer = 0;
     this._initStars();
     this._initCurtains();
+    this._initFish();
+  }
+
+  _initFish() {
+    const fishColors = [
+      { hue: 35, name: 'gold' },
+      { hue: 190, name: 'teal' },
+      { hue: 330, name: 'pink' },
+      { hue: 260, name: 'purple' },
+      { hue: 160, name: 'sea green' },
+      { hue: 15, name: 'coral' },
+      { hue: 210, name: 'blue' },
+      { hue: 50, name: 'yellow' },
+    ];
+    for (let i = 0; i < 8; i++) {
+      const c = fishColors[i];
+      this.fish.push({
+        x: Math.random(),
+        y: 0.55 + Math.random() * 0.35,
+        vx: (Math.random() - 0.5) * 0.03,
+        vy: (Math.random() - 0.5) * 0.01,
+        hue: c.hue,
+        size: 12 + Math.random() * 14,
+        tailPhase: Math.random() * Math.PI * 2,
+        dir: Math.random() < 0.5 ? 1 : -1,
+        fleeing: 0,
+      });
+    }
   }
 
   _initStars() {
@@ -730,11 +760,30 @@ class AuroraWaves {
     }
   }
 
+  _scareFish(nx, ny) {
+    for (const f of this.fish) {
+      const dx = f.x - nx;
+      const dy = f.y - ny;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 0.15) {
+        const angle = Math.atan2(dy, dx);
+        f.vx += Math.cos(angle) * 0.08;
+        f.vy += Math.sin(angle) * 0.03;
+        f.fleeing = 1.0;
+        f.dir = f.vx > 0 ? 1 : -1;
+        this.audio.playFishSplash();
+      }
+    }
+  }
+
   onTouch(x, y) {
     this.targetTouchX = x / this.canvas.width;
     this.targetTouchY = y / this.canvas.height;
     this.touching = true;
     this.audio.playWhoosh(0.8);
+
+    // Scare nearby fish
+    this._scareFish(this.targetTouchX, this.targetTouchY);
 
     // Spawn a flare burst at touch point
     this.flares.push({
@@ -759,6 +808,9 @@ class AuroraWaves {
   onMove(x, y) {
     this.targetTouchX = x / this.canvas.width;
     this.targetTouchY = y / this.canvas.height;
+
+    // Scare nearby fish
+    this._scareFish(this.targetTouchX, this.targetTouchY);
 
     // Spawn motes while dragging
     if (Math.random() < 0.4) {
@@ -791,6 +843,13 @@ class AuroraWaves {
     // Intensity ramps up when touching, fades when not
     const targetIntensity = this.touching ? 1.0 : 0.5;
     this.intensity = lerp(this.intensity, targetIntensity, dt * 2);
+
+    // Wave lap sounds on timer
+    this.waveTimer += dt;
+    if (this.waveTimer > 6) {
+      this.waveTimer = -Math.random() * 3;
+      this.audio.playWaveLap();
+    }
 
     // Dark sky background with subtle color at horizon
     const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
@@ -910,6 +969,97 @@ class AuroraWaves {
     horizGrad.addColorStop(1, hsl(horizHue, 40, 25, 0.15 * this.intensity));
     ctx.fillStyle = horizGrad;
     ctx.fillRect(0, h * 0.85, w, h * 0.15);
+
+    // ---- Swimming fish ----
+    for (const f of this.fish) {
+      // Gentle random swimming force
+      f.vx += (Math.random() - 0.5) * 0.3 * dt;
+      f.vy += (Math.random() - 0.5) * 0.1 * dt;
+
+      // Friction — less when fleeing
+      const friction = Math.pow(f.fleeing > 0.5 ? 0.92 : 0.985, dt * 60);
+      f.vx *= friction;
+      f.vy *= friction;
+
+      // Update position
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+
+      // Decay fleeing state
+      f.fleeing *= Math.pow(0.93, dt * 60);
+
+      // Direction based on velocity
+      if (Math.abs(f.vx) > 0.002) {
+        f.dir = f.vx > 0 ? 1 : -1;
+      }
+
+      // Wrap horizontally
+      if (f.x < -0.05) f.x = 1.05;
+      if (f.x > 1.05) f.x = -0.05;
+
+      // Keep in lower water zone
+      if (f.y < 0.5) f.vy += 0.01 * dt * 60;
+      if (f.y > 0.92) f.vy -= 0.01 * dt * 60;
+
+      // Tail animation — faster when fleeing
+      f.tailPhase += dt * (3 + f.fleeing * 10);
+
+      // Draw fish
+      const fx = f.x * w;
+      const fy = f.y * h;
+      const s = f.size * (w / 900);
+
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.scale(f.dir, 1);
+
+      // Underwater glow around fish
+      const gGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 2.5);
+      gGrad.addColorStop(0, hsl(f.hue, 50, 60, 0.12));
+      gGrad.addColorStop(1, 'transparent');
+      ctx.fillStyle = gGrad;
+      ctx.fillRect(-s * 2.5, -s * 2.5, s * 5, s * 5);
+
+      // Tail (waving triangle)
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.6, 0);
+      ctx.lineTo(-s * 1.4 + Math.sin(f.tailPhase) * s * 0.4, -s * 0.5);
+      ctx.lineTo(-s * 1.4 + Math.sin(f.tailPhase) * s * 0.4, s * 0.5);
+      ctx.closePath();
+      ctx.fillStyle = hsl(f.hue, 65, 50, 0.7);
+      ctx.fill();
+
+      // Body (ellipse)
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s, s * 0.5, 0, 0, Math.PI * 2);
+      const bodyGrad = ctx.createLinearGradient(0, -s * 0.5, 0, s * 0.5);
+      bodyGrad.addColorStop(0, hsl(f.hue, 65, 65, 0.9));
+      bodyGrad.addColorStop(0.5, hsl(f.hue, 70, 55, 0.85));
+      bodyGrad.addColorStop(1, hsl(f.hue, 55, 40, 0.8));
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+
+      // Dorsal fin
+      ctx.beginPath();
+      ctx.moveTo(s * 0.1, -s * 0.45);
+      ctx.lineTo(-s * 0.2, -s * 0.85);
+      ctx.lineTo(-s * 0.4, -s * 0.35);
+      ctx.closePath();
+      ctx.fillStyle = hsl(f.hue, 60, 48, 0.6);
+      ctx.fill();
+
+      // Eye (white + pupil)
+      ctx.beginPath();
+      ctx.arc(s * 0.55, -s * 0.1, s * 0.13, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(s * 0.58, -s * 0.1, s * 0.06, 0, Math.PI * 2);
+      ctx.fillStyle = '#111';
+      ctx.fill();
+
+      ctx.restore();
+    }
   }
 
   clear() {}
@@ -1064,6 +1214,7 @@ class GalaxySwirl {
     this.stars = [];
     this.time = 0;
     this.spinSpeed = 0.2;
+    this.galaxyScale = 0.5;
     this.touchActive = false;
     this._initStars();
   }
@@ -1112,21 +1263,26 @@ class GalaxySwirl {
       if (this.spinSpeed < 0.2) this.spinSpeed = 0.2;
     }
 
+    // Galaxy scale — grows when spinning fast, shrinks when slow
+    const targetScale = 0.4 + this.spinSpeed * 0.45;
+    this.galaxyScale = lerp(this.galaxyScale, targetScale, dt * 1.5);
+
     ctx.fillStyle = 'rgba(0, 0, 5, 0.1)';
     ctx.fillRect(0, 0, w, h);
 
-    // Core glow
-    const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, minDim * 0.08);
+    // Core glow — scales with galaxy
+    const coreRadius = minDim * 0.08 * this.galaxyScale;
+    const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreRadius);
     coreGrad.addColorStop(0, 'rgba(255, 220, 180, 0.4)');
     coreGrad.addColorStop(0.5, 'rgba(200, 150, 255, 0.1)');
     coreGrad.addColorStop(1, 'transparent');
     ctx.fillStyle = coreGrad;
-    ctx.fillRect(cx - minDim * 0.1, cy - minDim * 0.1, minDim * 0.2, minDim * 0.2);
+    ctx.fillRect(cx - coreRadius * 1.2, cy - coreRadius * 1.2, coreRadius * 2.4, coreRadius * 2.4);
 
     // Stars
     for (const star of this.stars) {
       const a = star.angle + this.time * this.spinSpeed * (1 - star.radius * 0.5);
-      const r = star.radius * minDim * 0.45;
+      const r = star.radius * minDim * 0.45 * this.galaxyScale;
 
       const sx = cx + Math.cos(a) * r;
       const sy = cy + Math.sin(a) * r;
@@ -1355,7 +1511,7 @@ class DrumPads {
 }
 
 // ============================================================
-// 10. RAINBOW RAIN — colorful rain that follows touch
+// 10. RAINBOW RAIN — colorful rain pools at the bottom, tilt to pour
 // ============================================================
 class RainbowRain {
   constructor(ctx, canvas, audio) {
@@ -1363,20 +1519,63 @@ class RainbowRain {
     this.canvas = canvas;
     this.audio = audio;
     this.drops = [];
+    this.splashes = [];
     this.touchX = -1;
     this.time = 0;
     this.lastDrop = 0;
+
+    // Pool system — colored water collects at bottom
+    this.poolRes = 4;
+    this.poolCols = Math.ceil(canvas.width / this.poolRes);
+    this.pool = [];
+    for (let i = 0; i < this.poolCols; i++) {
+      this.pool.push({ height: 0, hue: 0 });
+    }
+    this.maxPoolHeight = canvas.height * 0.4;
+
+    // Device tilt
+    this.tiltX = 0;
+    this.tiltReady = false;
+    this._tiltHandler = (e) => {
+      if (e.gamma !== null) {
+        this.tiltX = Math.max(-1, Math.min(1, (e.gamma || 0) / 30));
+      }
+    };
+    this._setupTilt();
+  }
+
+  _setupTilt() {
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+      // iOS 13+ — need permission on user gesture
+      this.tiltReady = false;
+    } else if (typeof DeviceOrientationEvent !== 'undefined') {
+      window.addEventListener('deviceorientation', this._tiltHandler);
+      this.tiltReady = true;
+    }
+  }
+
+  async _requestTiltPermission() {
+    if (this.tiltReady) return;
+    try {
+      const result = await DeviceOrientationEvent.requestPermission();
+      if (result === 'granted') {
+        window.addEventListener('deviceorientation', this._tiltHandler);
+        this.tiltReady = true;
+      }
+    } catch (e) {}
   }
 
   onTouch(x, y) {
     this.touchX = x;
-    this._burstDrops(x, y, 15);
-    this.audio.playRaindrop();
+    this._burstDrops(x, y, 10);
+    this.audio.playRainSoft();
+    if (!this.tiltReady) this._requestTiltPermission();
   }
 
   onMove(x, y) {
     this.touchX = x;
-    if (Math.random() < 0.5) this.audio.playRaindrop();
+    if (Math.random() < 0.3) this.audio.playRainSoft();
   }
 
   onRelease() {
@@ -1386,14 +1585,14 @@ class RainbowRain {
   _burstDrops(x, y, count) {
     for (let i = 0; i < count; i++) {
       this.drops.push({
-        x: x + (Math.random() - 0.5) * 100,
+        x: x + (Math.random() - 0.5) * 80,
         y: y,
-        vy: 200 + Math.random() * 400,
-        vx: (Math.random() - 0.5) * 100,
-        length: 10 + Math.random() * 25,
+        vy: 100 + Math.random() * 200,
+        vx: (Math.random() - 0.5) * 30,
+        length: 8 + Math.random() * 15,
         hue: Math.random() * 360,
-        opacity: 0.6 + Math.random() * 0.4,
-        width: 1 + Math.random() * 2,
+        opacity: 0.4 + Math.random() * 0.3,
+        width: 1.5 + Math.random() * 1.5,
       });
     }
   }
@@ -1404,12 +1603,21 @@ class RainbowRain {
     const h = this.canvas.height;
     this.time += dt;
 
-    ctx.fillStyle = 'rgba(5, 5, 20, 0.15)';
+    // Resize pool if canvas changed
+    const neededCols = Math.ceil(w / this.poolRes);
+    while (this.pool.length < neededCols) {
+      this.pool.push({ height: 0, hue: 0 });
+    }
+    this.poolCols = neededCols;
+    this.maxPoolHeight = h * 0.4;
+
+    // Dark background
+    ctx.fillStyle = '#050515';
     ctx.fillRect(0, 0, w, h);
 
-    // Spawn drops
+    // Spawn drops gently
     this.lastDrop += dt;
-    if (this.lastDrop > 0.02) {
+    if (this.lastDrop > 0.04) {
       this.lastDrop = 0;
       const spawnX = this.touchX >= 0
         ? this.touchX + (Math.random() - 0.5) * 200
@@ -1417,13 +1625,42 @@ class RainbowRain {
 
       this.drops.push({
         x: spawnX, y: -10,
-        vy: 300 + Math.random() * 500,
-        vx: (Math.random() - 0.5) * 20,
-        length: 10 + Math.random() * 30,
-        hue: (this.time * 50 + spawnX * 0.3) % 360,
-        opacity: 0.3 + Math.random() * 0.5,
+        vy: 150 + Math.random() * 250,
+        vx: (Math.random() - 0.5) * 10,
+        length: 8 + Math.random() * 20,
+        hue: (this.time * 30 + spawnX * 0.3) % 360,
+        opacity: 0.3 + Math.random() * 0.4,
         width: 1 + Math.random() * 2,
       });
+    }
+
+    // Tilt physics — shift pool water to one side and drain off edge
+    if (Math.abs(this.tiltX) > 0.05) {
+      if (this.tiltX > 0) {
+        for (let i = this.poolCols - 1; i > 0; i--) {
+          const transfer = this.pool[i - 1].height * Math.abs(this.tiltX) * dt * 3;
+          if (transfer > 0.01) {
+            this.pool[i].hue = this.pool[i].height > 0.1
+              ? lerp(this.pool[i].hue, this.pool[i - 1].hue, transfer / (this.pool[i].height + 1))
+              : this.pool[i - 1].hue;
+            this.pool[i].height += transfer;
+            this.pool[i - 1].height -= transfer;
+          }
+        }
+        this.pool[this.poolCols - 1].height *= (1 - Math.abs(this.tiltX) * dt * 2);
+      } else {
+        for (let i = 0; i < this.poolCols - 1; i++) {
+          const transfer = this.pool[i + 1].height * Math.abs(this.tiltX) * dt * 3;
+          if (transfer > 0.01) {
+            this.pool[i].hue = this.pool[i].height > 0.1
+              ? lerp(this.pool[i].hue, this.pool[i + 1].hue, transfer / (this.pool[i].height + 1))
+              : this.pool[i + 1].hue;
+            this.pool[i].height += transfer;
+            this.pool[i + 1].height -= transfer;
+          }
+        }
+        this.pool[0].height *= (1 - Math.abs(this.tiltX) * dt * 2);
+      }
     }
 
     // Update and draw drops
@@ -1432,31 +1669,115 @@ class RainbowRain {
       d.y += d.vy * dt;
       d.x += d.vx * dt;
 
-      if (d.y > h + 20) {
+      // Check if drop hit pool surface
+      const col = Math.floor(d.x / this.poolRes);
+      const poolY = (col >= 0 && col < this.poolCols) ? h - this.pool[col].height : h;
+
+      if (d.y >= poolY) {
+        // Add to pool
+        if (col >= 0 && col < this.poolCols) {
+          this.pool[col].height = Math.min(this.pool[col].height + 1.5, this.maxPoolHeight);
+          this.pool[col].hue = lerp(this.pool[col].hue, d.hue, 0.3);
+
+          // Spread to neighbors
+          for (let n = -2; n <= 2; n++) {
+            const nc = col + n;
+            if (nc >= 0 && nc < this.poolCols && n !== 0) {
+              this.pool[nc].height = Math.min(this.pool[nc].height + 0.3, this.maxPoolHeight);
+              this.pool[nc].hue = lerp(this.pool[nc].hue, d.hue, 0.08);
+            }
+          }
+
+          // Splash particles
+          for (let s = 0; s < 3; s++) {
+            this.splashes.push({
+              x: d.x, y: poolY,
+              vx: (Math.random() - 0.5) * 60,
+              vy: -30 - Math.random() * 60,
+              hue: d.hue, life: 1,
+              size: 1 + Math.random() * 2,
+            });
+          }
+        }
         this.drops.splice(i, 1);
         continue;
       }
 
+      // Draw raindrop — soft glowing streak
       ctx.beginPath();
       ctx.moveTo(d.x, d.y);
-      ctx.lineTo(d.x - d.vx * dt * 0.3, d.y - d.length);
-      ctx.strokeStyle = hsl(d.hue, 80, 60, d.opacity);
+      ctx.lineTo(d.x, d.y - d.length);
+      ctx.strokeStyle = hsl(d.hue, 70, 65, d.opacity);
       ctx.lineWidth = d.width;
       ctx.lineCap = 'round';
       ctx.stroke();
 
-      // Glow
       ctx.beginPath();
       ctx.arc(d.x, d.y, d.width * 2, 0, Math.PI * 2);
-      ctx.fillStyle = hsl(d.hue, 80, 70, d.opacity * 0.3);
+      ctx.fillStyle = hsl(d.hue, 70, 70, d.opacity * 0.3);
       ctx.fill();
     }
 
-    // Keep particle count reasonable
-    while (this.drops.length > 400) this.drops.shift();
+    // Draw splashes
+    for (let i = this.splashes.length - 1; i >= 0; i--) {
+      const s = this.splashes[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vy += 200 * dt;
+      s.life -= dt * 2.5;
+
+      if (s.life <= 0) {
+        this.splashes.splice(i, 1);
+        continue;
+      }
+
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2);
+      ctx.fillStyle = hsl(s.hue, 70, 70, s.life * 0.6);
+      ctx.fill();
+    }
+
+    // Draw pool — colored water at bottom
+    for (let i = 0; i < this.poolCols; i++) {
+      const p = this.pool[i];
+      if (p.height < 0.5) continue;
+
+      const px = i * this.poolRes;
+      const py = h - p.height;
+
+      const poolGrad = ctx.createLinearGradient(0, py, 0, h);
+      poolGrad.addColorStop(0, hsl(p.hue, 65, 55, 0.6));
+      poolGrad.addColorStop(0.3, hsl(p.hue, 60, 45, 0.5));
+      poolGrad.addColorStop(1, hsl(p.hue, 50, 35, 0.4));
+      ctx.fillStyle = poolGrad;
+      ctx.fillRect(px, py, this.poolRes + 1, p.height);
+
+      // Surface highlight
+      ctx.fillStyle = hsl(p.hue, 70, 75, 0.3);
+      ctx.fillRect(px, py, this.poolRes + 1, 2);
+    }
+
+    // Pool surface shimmer
+    for (let i = 0; i < this.poolCols; i += 3) {
+      const p = this.pool[i];
+      if (p.height < 5) continue;
+      const shimmer = Math.sin(this.time * 2 + i * 0.3) * 0.15 + 0.15;
+      const px = i * this.poolRes;
+      const py = h - p.height;
+      ctx.fillStyle = hsl(p.hue, 50, 80, shimmer);
+      ctx.fillRect(px, py - 1, this.poolRes * 3, 3);
+    }
+
+    // Cap particle counts
+    while (this.drops.length > 200) this.drops.shift();
+    while (this.splashes.length > 100) this.splashes.shift();
   }
 
-  clear() {}
+  clear() {
+    if (this._tiltHandler) {
+      window.removeEventListener('deviceorientation', this._tiltHandler);
+    }
+  }
 }
 
 // ============================================================

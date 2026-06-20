@@ -421,6 +421,82 @@ class AudioEngine {
     osc.stop(now + 0.12);
   }
 
+  // ===== Soft rain (relaxing, lower pitch, longer tail) =====
+
+  playRainSoft() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const freq = 600 + Math.random() * 1200;
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.25, now + 0.25);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }
+
+  // ===== Wave lap (gentle ocean wave for Aurora) =====
+
+  playWaveLap() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dur = 1.0 + Math.random() * 0.5;
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(300, now);
+    filter.frequency.linearRampToValueAtTime(800, now + dur * 0.3);
+    filter.frequency.linearRampToValueAtTime(200, now + dur);
+    filter.Q.value = 1;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.08, now + dur * 0.3);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + dur + 0.1);
+  }
+
+  // ===== Fish splash (tiny quick splash) =====
+
+  playFishSplash() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 3000 + Math.random() * 2000;
+    filter.Q.value = 2;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 0.15);
+  }
+
   // ===== Lava blob =====
 
   playLavaBlob() {

@@ -70,7 +70,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 2px solid rgba(255, 255, 255, 0.1);
+  border: 2.5px solid rgba(255, 255, 255, 0.2);
   transition: transform 0.15s ease;
 }
 
@@ -81,13 +81,13 @@ body {
 .tile-icon {
   position: relative;
   z-index: 1;
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 32px;
-  filter: drop-shadow(0 2px 8px rgba(0,0,0,0.3));
+  font-size: 38px;
+  filter: drop-shadow(0 2px 10px rgba(0,0,0,0.4));
 }
 
 .tile-label {
@@ -107,7 +107,7 @@ body {
 
 /* 0: Color Ripples — animated rainbow border */
 .tile[data-idx="0"] {
-  background: linear-gradient(135deg, #1a0a2e, #0a1a3e);
+  background: linear-gradient(135deg, #3a1566, #0e3a7a, #1a5580);
   animation: tile0Rainbow 4s linear infinite;
 }
 @keyframes tile0Rainbow {
@@ -122,7 +122,7 @@ body {
 
 /* 1: Piano — pulsing gold glow */
 .tile[data-idx="1"] {
-  background: linear-gradient(135deg, #1a1020, #201030);
+  background: linear-gradient(135deg, #4a2800, #6b3a10, #3d1a40);
   animation: tile1Gold 2s ease-in-out infinite;
 }
 @keyframes tile1Gold {
@@ -138,7 +138,7 @@ body {
 
 /* 2: Particle Storm — electric flicker */
 .tile[data-idx="2"] {
-  background: linear-gradient(135deg, #0a0a2e, #1a0a3e);
+  background: linear-gradient(135deg, #0a2050, #0e3570, #162060);
   animation: tile2Electric 1.5s ease-in-out infinite;
 }
 @keyframes tile2Electric {
@@ -162,7 +162,7 @@ body {
 
 /* 3: Kaleidoscope — hue-cycling border */
 .tile[data-idx="3"] {
-  background: linear-gradient(135deg, #1a0020, #0a1a2e);
+  background: linear-gradient(135deg, #50105a, #2a1570, #10306a);
   animation: tile3Hue 6s linear infinite;
 }
 @keyframes tile3Hue {
@@ -177,7 +177,7 @@ body {
 
 /* 4: Sound Bubbles — breathing mint glow */
 .tile[data-idx="4"] {
-  background: linear-gradient(135deg, #0a1a1a, #0a2a2a);
+  background: linear-gradient(135deg, #0a3a3a, #104a40, #0a2a4a);
   animation: tile4Breath 3s ease-in-out infinite;
 }
 @keyframes tile4Breath {
@@ -193,7 +193,7 @@ body {
 
 /* 5: Aurora Waves — green-blue shimmer */
 .tile[data-idx="5"] {
-  background: linear-gradient(135deg, #0a1a0a, #0a0a2e);
+  background: linear-gradient(135deg, #0a4020, #0e2a50, #201060);
   animation: tile5Aurora 5s ease-in-out infinite;
 }
 @keyframes tile5Aurora {
@@ -213,7 +213,7 @@ body {
 
 /* 6: Crystal Chimes — sparkle twinkle */
 .tile[data-idx="6"] {
-  background: linear-gradient(135deg, #1a1a2e, #2a1a3e);
+  background: linear-gradient(135deg, #30204a, #45206a, #2a3070);
   animation: tile6Sparkle 2s ease-in-out infinite;
 }
 @keyframes tile6Sparkle {
@@ -233,7 +233,7 @@ body {
 
 /* 7: Galaxy Swirl — deep purple nebula pulse */
 .tile[data-idx="7"] {
-  background: linear-gradient(135deg, #0a0020, #1a0a30);
+  background: linear-gradient(135deg, #200050, #3a0a60, #0e2070);
   animation: tile7Galaxy 8s ease-in-out infinite;
 }
 @keyframes tile7Galaxy {
@@ -257,7 +257,7 @@ body {
 
 /* 8: Paint Splash — cycling color drips */
 .tile[data-idx="8"] {
-  background: linear-gradient(135deg, #1a1a10, #2a1a20);
+  background: linear-gradient(135deg, #5a2020, #20406a, #4a4a10);
   animation: tile8Paint 3s ease-in-out infinite;
 }
 @keyframes tile8Paint {
@@ -277,7 +277,7 @@ body {
 
 /* 9: Drum Pads — rhythmic beat pulse */
 .tile[data-idx="9"] {
-  background: linear-gradient(135deg, #1a0a0a, #2a1010);
+  background: linear-gradient(135deg, #6a1515, #4a0a2a, #3a1040);
   animation: tile9Beat 0.8s ease-in-out infinite;
 }
 @keyframes tile9Beat {
@@ -293,7 +293,7 @@ body {
 
 /* 10: Rainbow Rain — cascading rainbow glow */
 .tile[data-idx="10"] {
-  background: linear-gradient(135deg, #0a1a2e, #1a0a2e);
+  background: linear-gradient(135deg, #1a2a60, #40105a, #0a4060);
   animation: tile10Rain 4s linear infinite;
 }
 @keyframes tile10Rain {
@@ -308,7 +308,7 @@ body {
 
 /* 11: Lava Lamp — warm morphing glow */
 .tile[data-idx="11"] {
-  background: linear-gradient(135deg, #1a0a00, #2a1000);
+  background: linear-gradient(135deg, #6a2000, #502010, #4a0a1a);
   animation: tile11Lava 4s ease-in-out infinite;
 }
 @keyframes tile11Lava {
